@@ -2,6 +2,7 @@ package protocol
 
 import (
 	"encoding/binary"
+	"errors"
 	"io"
 )
 
@@ -28,7 +29,29 @@ func WriteFrame(w io.Writer, payload []byte) error {
 	return nil
 }
 
-func ReadFrame(w io.Reader) ([]byte, error) {
+func ReadFrame(r io.Reader) ([]byte, error) {
+	header := make([]byte, 4)
 
-	return nil, nil
+	if _, err := io.ReadFull(r, header); err != nil {
+		return nil, err
+	}
+
+	payloadSize := binary.BigEndian.Uint32(header)
+
+	if payloadSize > maxFrameSize {
+		return nil, ErrFrameTooLarge
+	}
+
+	payload := make([]byte, payloadSize)
+
+	if _, err := io.ReadFull(r, payload); err != nil {
+
+		if errors.Is(err, io.EOF) {
+			return nil, io.ErrUnexpectedEOF
+		}
+
+		return nil, err
+	}
+
+	return payload, nil
 }
