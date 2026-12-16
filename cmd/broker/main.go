@@ -34,24 +34,46 @@ func main() {
 }
 
 func handleConnection(conn net.Conn) {
-
 	defer conn.Close()
 
 	for {
-		frame, err := protocol.ReadFrame(conn)
+		message, err := protocol.ReadMessage(conn)
 		if err != nil {
-
-			if errors.Is(err, io.EOF) {
-				log.Printf("client is disconnected")
+			if err := handleErrMessage(conn, err); err != nil {
+				break
 			}
+			continue
+		}
 
-			log.Printf("error reading incoming frames: %s", err.Error())
+		if err := protocol.WriteMessage(conn, protocol.BrokerMessage{
+			Type: protocol.Ok,
+		}); err != nil {
+			log.Printf("error writing response: %v", err)
 			break
 		}
 
-		if err := protocol.WriteFrame(conn, frame); err != nil {
-			log.Printf("error writing frames: %s", err.Error())
-			break
-		}
+		_ = message
+	}
+}
+
+func handleErrMessage(conn net.Conn, e error) error {
+	switch {
+	case errors.Is(e, io.EOF):
+		log.Printf("client disconnected")
+		return e
+
+	case errors.Is(e, protocol.ErrInvalidJSON),
+		errors.Is(e, protocol.ErrUnknownType),
+		errors.Is(e, protocol.ErrMissingTopic),
+		errors.Is(e, protocol.ErrMissingPayload):
+
+		return protocol.WriteMessage(conn, protocol.BrokerMessage{
+			Type:  protocol.Err,
+			Error: e.Error(),
+		})
+
+	default:
+		log.Printf("error reading incoming frames: %v", e)
+		return e
 	}
 }
