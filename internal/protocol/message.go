@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 )
 
 func MessageDecoder(payload []byte) (*BrokerMessage, error) {
@@ -48,4 +49,24 @@ func MessageEncoder(message BrokerMessage) ([]byte, error) {
 	}
 
 	return data, nil
+}
+
+func WriteMessage(w io.Writer, m BrokerMessage) error {
+
+	encoded, err := MessageEncoder(m)
+	if err != nil {
+		return err
+	}
+
+	return WriteFrame(w, encoded)
+}
+
+func ReadMessage(r io.Reader) (*BrokerMessage, error) {
+
+	frame, err := ReadFrame(r)
+	if err != nil {
+		return nil, err
+	}
+
+	return MessageDecoder(frame)
 }
